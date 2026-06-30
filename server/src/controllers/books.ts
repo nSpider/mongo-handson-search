@@ -84,14 +84,169 @@ class BookController {
         return books[0];
     }
 
+    // public async searchBooks(query: string): Promise<Book[]> {
+    //     const books = await collections?.books?.find(
+    //         {
+    //             $or: [
+    //                 {title: {$regex: new RegExp(query, 'i')}},
+    //                 {'authors.name': {$regex: new RegExp(query, 'i')}},
+    //             ]
+    //         }).limit(25).toArray();
+    //     return books;
+    // }
+
+
+    // public async searchBooks(query: string): Promise<Book[]> {
+    //     const aggregationPipeline = [
+    //         {
+    //             $search: {
+    //                 index: "fulltextsearch",
+    //                 text: {
+    //                     query: query,
+    //                     path: ['title', 'authors.name', 'genres']
+    //                 }
+    //             }
+    //         },
+    //         searchScoreStage
+    //     ];
+
+    //     const books = await collections?.books?.aggregate(aggregationPipeline).toArray() as Book[];
+    //     return books;
+    // }
+
+    // public async searchBooks(query: string): Promise<Book[]> {
+    //     const aggregationPipeline = [
+    //         {
+    //             $search: {
+    //                 index: 'fulltextsearch',
+    //                 compound: {
+    //                     must: [{
+    //                         text: {
+    //                             query,
+    //                             path: ['title', 'authors.name', 'genres']
+    //                         }
+    //                     }],
+    //                     should: [{
+    //                         equals: {
+    //                             value: true,
+    //                             path: 'bookOfTheMonth',
+    //                             score: { boost: { value: 10 } }
+    //                         }
+    //                     }]
+    //                 }
+    //             }
+    //         },
+    //         searchScoreStage
+    //     ];
+
+    //     const books = await collections?.books?.aggregate(aggregationPipeline).toArray() as Book[];
+    //     return books;
+    // }
+
+    // public async searchBooks(query: string): Promise<Book[]> {
+    //     const aggregationPipeline = [
+    //         {
+    //             $search: {
+    //                 index: 'fulltextsearch',
+    //                 text: {
+    //                     query,
+    //                     path: ['title', 'authors.name', 'genres'],
+    //                     fuzzy: { maxEdits: 2 }
+    //                 }
+    //             }
+    //         },
+    //         searchScoreStage
+    //     ];
+
+    //     const books = await collections?.books?.aggregate(aggregationPipeline).toArray() as Book[];
+    //     return books;
+    // }
+
+    // public async searchBooks(query: string): Promise<Book[]> {
+    //     const aggregationPipeline = [
+    //         {
+    //             $search: {
+    //                 index: 'fulltextsearch',
+    //                 text: {
+    //                     query: query,
+    //                     path: ['title', 'authors.name', 'genres']
+    //                 }
+    //             }
+    //         },
+    //         searchScoreStage
+    //     ];
+
+    //     const books = await collections?.books?.aggregate(aggregationPipeline).toArray() as Book[];
+    //     return books;
+    // }
+
+    // public async searchBooks(query: string): Promise<Book[]> {
+    //     const vector = await getEmbeddings(query);
+    //     const aggregationPipeline = [
+    //     {
+    //         $vectorSearch: {
+    //         queryVector: vector,
+    //         path: 'embeddings',
+    //         numCandidates: 100,
+    //         index: 'vectorsearch',
+    //         limit: 10,
+    //         }
+    //     },
+    //     vectorScoreStage
+    //     ];
+    //     const books = await collections?.books?.aggregate(aggregationPipeline).toArray() as Book[];
+    //     return books;
+    // }
+
     public async searchBooks(query: string): Promise<Book[]> {
-        const books = await collections?.books?.find(
-            {
-                $or: [
-                    {title: {$regex: new RegExp(query, 'i')}},
-                    {'authors.name': {$regex: new RegExp(query, 'i')}},
+        const vector = await getEmbeddings(query);
+
+        const aggregationPipeline = [
+        {
+            $scoreFusion: {
+            input: {
+                pipelines: {
+                semanticSearch: [
+                    {
+                    $vectorSearch: {
+                        index: 'vectorsearch',
+                        path: 'embeddings',
+                        queryVector: vector,
+                        numCandidates: 100,
+                        limit: 20,
+                    }
+                    }
+                ],
+                lexicalSearch: [
+                    {
+                    $search: {
+                        index: 'fulltextsearch',
+                        text: {
+                        query,
+                        path: ["title","author.name", "genres"],
+                        fuzzy: { maxEdits: 2 }
+                        }
+                    }
+                    },
+                    { $limit: 20 }
                 ]
-            }).limit(25).toArray();
+                },
+                normalization: 'sigmoid'
+            },
+            combination: {
+                weights: {
+                semanticSearch: 0.7,
+                lexicalSearch: 0.3,
+                }
+            },
+            scoreDetails: true
+            }
+        },
+        hybridScoreStage,
+        { $limit: 10 }
+        ];
+
+        const books = await collections?.books?.aggregate(aggregationPipeline).toArray() as Book[];
         return books;
     }
 
